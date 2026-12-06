@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "B站画中画截图",
+  "version": "1.0.0",
+  "description": "哔哩哔哩视频开启画中画后，一键截取当前画面并保存，支持快捷键。",
+  "minimum_chrome_version": "110",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "B站画中画截图"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["downloads"],
+  "content_scripts": [
+    {
+      "matches": ["*://*.bilibili.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "commands": [
+    {
+      "name": "pip-screenshot",
+      "suggested_key": {
+        "default": "Ctrl+Shift+S",
+        "mac": "Command+Shift+S"
+      },
+      "description": "对画中画中的视频截图"
+    }
+  ]
+}
