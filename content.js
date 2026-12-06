@@ -792,6 +792,11 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg) return;
 
+    if (msg.type === 'PIP_QUERY') {
+      sendResponse({ ok: !!(pipVideo || docPip) });
+      return;
+    }
+
     if (msg.type === 'PIP_TRIGGER') {
       sendResponse({ ok: !!(pipVideo || docPip) });
       void (async () => {

@@ -31,19 +31,58 @@ function setBadge(tabId, text) {
   } catch {}
 }
 
+async function savePipTab(tabId) {
+  pipTabId = tabId;
+  try {
+    if (tabId == null) await chrome.storage.session.remove('pipTab');
+    else await chrome.storage.session.set({ pipTab: tabId });
+  } catch {}
+}
+
+async function getPipTabId() {
+  if (pipTabId != null) return pipTabId;
+  try {
+    const { pipTab } = await chrome.storage.session.get('pipTab');
+    if (typeof pipTab === 'number') {
+      try {
+        await chrome.tabs.get(pipTab);
+        pipTabId = pipTab;
+        return pipTabId;
+      } catch {}
+    }
+  } catch {}
+  try {
+    const tabs = await chrome.tabs.query({ url: '*://*.bilibili.com/*' });
+    for (const t of tabs) {
+      const res = await new Promise((resolve) => {
+        chrome.tabs.sendMessage(t.id, { type: 'PIP_QUERY' }, (r) => {
+          void chrome.runtime.lastError;
+          resolve(r);
+        });
+      });
+      if (res && res.ok) {
+        await savePipTab(t.id);
+        return t.id;
+      }
+    }
+  } catch {}
+  return null;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return false;
 
   if (msg.type === 'PIP_ENTER') {
-    pipTabId = sender.tab ? sender.tab.id : null;
-    setBadge(pipTabId, 'PiP');
+    const id = sender.tab ? sender.tab.id : null;
+    setBadge(id, 'PiP');
+    void savePipTab(id);
     return false;
   }
 
   if (msg.type === 'PIP_LEAVE') {
     if (sender.tab && sender.tab.id === pipTabId) {
       setBadge(pipTabId, '');
-      pipTabId = null;
+      void savePipTab(null);
     }
     return false;
   }
@@ -66,17 +105,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'PIP_ROUTE') {
-    if (pipTabId == null) {
-      sendResponse({ ok: false, reason: 'no-pip' });
-      return false;
-    }
-    const requester = sender.tab ? sender.tab.id : null;
-    routeRequesters.set(pipTabId, requester);
-    const action = msg.action === 'save' ? 'save' : 'shot';
-    chrome.tabs.sendMessage(pipTabId, { type: 'PIP_TRIGGER', action }, (res) => {
-      void chrome.runtime.lastError;
-      sendResponse({ ok: !!(res && res.ok) });
-    });
+    void (async () => {
+      const target = await getPipTabId();
+      if (target == null) {
+        sendResponse({ ok: false, reason: 'no-pip' });
+        return;
+      }
+      const requester = sender.tab ? sender.tab.id : null;
+      routeRequesters.set(target, requester);
+      const action = msg.action === 'save' ? 'save' : 'shot';
+      chrome.tabs.sendMessage(target, { type: 'PIP_TRIGGER', action }, (res) => {
+        void chrome.runtime.lastError;
+        sendResponse({ ok: !!(res && res.ok) });
+      });
+    })();
     return true;
   }
 
@@ -107,7 +149,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== 'pip-screenshot') return;
 
-  let target = pipTabId;
+  let target = await getPipTabId();
   if (target == null) {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     target = tab ? tab.id : null;
@@ -120,7 +162,10 @@ chrome.commands.onCommand.addListener(async (command) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (tabId === pipTabId) pipTabId = null;
+  if (tabId === pipTabId) {
+    pipTabId = null;
+    void chrome.storage.session.remove('pipTab').catch(() => {});
+  }
   if (routeRequesters.has(tabId)) routeRequesters.delete(tabId);
   for (const [k, v] of routeRequesters) {
     if (v === tabId) routeRequesters.delete(k);
