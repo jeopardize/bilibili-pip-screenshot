@@ -278,7 +278,7 @@
         if (Date.now() - downAt >= 450) {
           setCollapsed(false, true);
         } else {
-          void copyNow(false);
+          shotAction();
         }
       };
       el.addEventListener('pointermove', onMove);
@@ -436,7 +436,7 @@
         void chrome.runtime.lastError;
         if (res && res.ok) return; // 结果稍后通过 PIP_RESULT 推送
         if (res && res.reason === 'no-pip') {
-          showToast(null, '当前没有正在播放的画中画视频', false);
+          showToast(null, '当前没有正在播放的画中画视频，请先在B站开启画中画', false);
         } else {
           showToast(null, action === 'save' ? '保存失败' : '截图失败', false);
         }
