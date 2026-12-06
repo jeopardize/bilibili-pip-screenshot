@@ -185,6 +185,8 @@
 
   /* ---------- 截图 ---------- */
 
+  let lastCaptureAt = 0;
+
   async function captureNow(silent) {
     const video = pipVideo || document.pictureInPictureElement || null;
     if (!video) {
@@ -195,6 +197,8 @@
       if (!silent) showToast(null, '视频尚未就绪，稍后再试', false);
       return;
     }
+    if (Date.now() - lastCaptureAt < 800) return;
+    lastCaptureAt = Date.now();
 
     let dataUrl = null;
     let blob = null;
@@ -328,4 +332,21 @@
       captureNow(true);
     }
   });
+
+  /* ---------- 页面内快捷键兜底（Command/Ctrl + Shift + S） ---------- */
+
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!pipVideo) return;
+      if (e.code !== 'KeyS') return;
+      if (!e.shiftKey) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      captureNow(false);
+    },
+    true
+  );
 })();
