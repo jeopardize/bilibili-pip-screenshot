@@ -1,4 +1,5 @@
 let pipTabId = null;
+const routeRequesters = new Map(); // pipTabId -> 发起路由的标签页
 
 function sanitizeTitle(t) {
   return (t || '')
@@ -64,6 +65,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === 'PIP_ROUTE') {
+    if (pipTabId == null) {
+      sendResponse({ ok: false, reason: 'no-pip' });
+      return false;
+    }
+    const requester = sender.tab ? sender.tab.id : null;
+    routeRequesters.set(pipTabId, requester);
+    chrome.tabs.sendMessage(
+      pipTabId,
+      { type: 'PIP_TRIGGER', action: msg.action === 'copy' ? 'copy' : 'shot' },
+      (res) => {
+        void chrome.runtime.lastError;
+        sendResponse({ ok: !!(res && res.ok) });
+      }
+    );
+    return true;
+  }
+
+  if (msg.type === 'PIP_RESULT') {
+    const pipTab = sender.tab ? sender.tab.id : null;
+    const dest = pipTab != null ? routeRequesters.get(pipTab) : null;
+    if (pipTab != null) routeRequesters.delete(pipTab);
+    if (dest != null) {
+      chrome.tabs.sendMessage(
+        dest,
+        {
+          type: 'PIP_RESULT',
+          ok: !!msg.ok,
+          copied: !!msg.copied,
+          action: msg.action,
+        },
+        () => {
+          void chrome.runtime.lastError;
+        }
+      );
+    }
+    return false;
+  }
+
   return false;
 });
 
@@ -77,11 +117,15 @@ chrome.commands.onCommand.addListener(async (command) => {
   }
   if (target == null) return;
 
-  chrome.tabs.sendMessage(target, { type: 'PIP_TRIGGER' }, () => {
+  chrome.tabs.sendMessage(target, { type: 'PIP_TRIGGER', action: 'shot' }, () => {
     void chrome.runtime.lastError;
   });
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (tabId === pipTabId) pipTabId = null;
+  if (routeRequesters.has(tabId)) routeRequesters.delete(tabId);
+  for (const [k, v] of routeRequesters) {
+    if (v === tabId) routeRequesters.delete(k);
+  }
 });
