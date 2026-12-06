@@ -31,8 +31,12 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #fb7299;
+  background: rgba(255, 255, 255, 0.35);
   cursor: move;
+}
+
+#pip-shot-panel.pip-active .pip-dot {
+  background: #fb7299;
   animation: pip-dot-pulse 1.6s infinite;
 }
 
@@ -48,10 +52,28 @@
   }
 }
 
-#pip-shot-panel .pip-label {
-  cursor: move;
-  white-space: nowrap;
-  color: rgba(255, 255, 255, 0.85);
+#pip-shot-open {
+  appearance: none;
+  flex: none;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+
+#pip-shot-open:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+#pip-shot-open:active {
+  transform: scale(0.95);
 }
 
 #pip-shot-btn {
