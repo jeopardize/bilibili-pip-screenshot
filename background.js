@@ -72,14 +72,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     const requester = sender.tab ? sender.tab.id : null;
     routeRequesters.set(pipTabId, requester);
-    chrome.tabs.sendMessage(
-      pipTabId,
-      { type: 'PIP_TRIGGER', action: msg.action === 'copy' ? 'copy' : 'shot' },
-      (res) => {
-        void chrome.runtime.lastError;
-        sendResponse({ ok: !!(res && res.ok) });
-      }
-    );
+    const action = msg.action === 'save' ? 'save' : 'shot';
+    chrome.tabs.sendMessage(pipTabId, { type: 'PIP_TRIGGER', action }, (res) => {
+      void chrome.runtime.lastError;
+      sendResponse({ ok: !!(res && res.ok) });
+    });
     return true;
   }
 

@@ -25,14 +25,30 @@
   color: #fff;
   font-size: 15px;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(251, 114, 153, 0.5);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28), 0 4px 14px rgba(251, 114, 153, 0.5);
   cursor: pointer;
   transition: transform 0.1s ease, box-shadow 0.15s ease;
 }
 
 #pip-shot-panel .pip-ball:hover {
   transform: scale(1.06);
-  box-shadow: 0 6px 18px rgba(251, 114, 153, 0.6);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.38), 0 6px 18px rgba(251, 114, 153, 0.6);
+}
+
+#pip-shot-panel.pip-collapsed.pip-active .pip-ball {
+  animation: pip-ball-pulse 1.6s infinite;
+}
+
+@keyframes pip-ball-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(251, 114, 153, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.28);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(251, 114, 153, 0), 0 0 0 2px rgba(255, 255, 255, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 114, 153, 0), 0 0 0 2px rgba(255, 255, 255, 0.28);
+  }
 }
 
 #pip-shot-panel .pip-bar {
@@ -81,7 +97,7 @@
 }
 
 #pip-shot-open,
-#pip-shot-copy {
+#pip-shot-save {
   appearance: none;
   flex: none;
   border: none;
@@ -98,12 +114,12 @@
 }
 
 #pip-shot-open:hover,
-#pip-shot-copy:hover {
+#pip-shot-save:hover {
   background: rgba(255, 255, 255, 0.24);
 }
 
 #pip-shot-open:active,
-#pip-shot-copy:active {
+#pip-shot-save:active {
   transform: scale(0.95);
 }
 

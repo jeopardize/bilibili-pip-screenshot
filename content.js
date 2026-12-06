@@ -147,25 +147,26 @@
     panel = document.createElement('div');
     panel.id = 'pip-shot-panel';
     panel.innerHTML = [
-      '<span class="pip-ball" title="画中画截图">截</span>',
+      '<span class="pip-ball" title="单击截图，长按或右键展开工具条">截</span>',
       '<div class="pip-bar">',
       '<span class="pip-dot"></span>',
       '<button id="pip-shot-open" type="button">画中画</button>',
-      '<button id="pip-shot-btn" type="button">截图</button>',
-      '<button id="pip-shot-copy" type="button">复制</button>',
+      '<button id="pip-shot-btn" type="button" title="截图到剪贴板">截图</button>',
+      '<button id="pip-shot-save" type="button" title="保存为文件">保存</button>',
       '<button id="pip-shot-collapse" type="button" title="缩回">×</button>',
       '</div>',
     ].join('');
     document.documentElement.appendChild(panel);
     makeDraggable(panel);
 
-    panel.querySelector('.pip-ball').addEventListener('click', () => {
-      if ((panel.__moved || 0) > 6) return;
+    panel.addEventListener('contextmenu', (e) => {
+      if (!e.target.closest('.pip-ball')) return;
+      e.preventDefault();
       setCollapsed(false, true);
     });
     panel.querySelector('#pip-shot-open').addEventListener('click', () => openDocPip());
     panel.querySelector('#pip-shot-btn').addEventListener('click', () => shotAction());
-    panel.querySelector('#pip-shot-copy').addEventListener('click', () => copyAction());
+    panel.querySelector('#pip-shot-save').addEventListener('click', () => saveAction());
     panel
       .querySelector('#pip-shot-collapse')
       .addEventListener('click', () => setCollapsed(true, true));
@@ -191,7 +192,7 @@
   function refreshWidget() {
     ensureWidget();
     if (!userTouchedCollapse) {
-      const shouldCollapse = !pickMainVideo() && !pipVideo && !docPip;
+      const shouldCollapse = !pipVideo && !docPip;
       if (shouldCollapse !== widgetCollapsed) {
         widgetCollapsed = shouldCollapse;
         applyCollapsed();
@@ -239,6 +240,8 @@
   function makeDraggable(el) {
     el.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button')) return;
+      const onBall = !!e.target.closest('.pip-ball');
+      const downAt = Date.now();
       const sx = e.clientX;
       const sy = e.clientY;
       const r = el.getBoundingClientRect();
@@ -267,7 +270,16 @@
         el.removeEventListener('pointermove', onMove);
         el.removeEventListener('pointerup', onUp);
         el.removeEventListener('pointercancel', onUp);
-        if ((el.__moved || 0) > 6) saveState();
+        if ((el.__moved || 0) > 6) {
+          saveState();
+          return;
+        }
+        if (!onBall) return;
+        if (Date.now() - downAt >= 450) {
+          setCollapsed(false, true);
+        } else {
+          void copyNow(false);
+        }
       };
       el.addEventListener('pointermove', onMove);
       el.addEventListener('pointerup', onUp);
@@ -339,7 +351,7 @@
     } else {
       snapButtonPulse();
       const saved = await sendForDownload(dataUrl);
-      showToast(blob, saved ? '已保存到「下载」文件夹' : '点击图片可保存', true);
+      showToast(blob, saved ? '已保存到「下载」文件夹' : '点击图片可保存', 'copy');
     }
     return true;
   }
@@ -350,6 +362,8 @@
       if (!silent) showToast(null, '页面上没有可用的视频', false);
       return { ok: false, copied: false };
     }
+    if (Date.now() - lastCaptureAt < 800) return { ok: true, copied: true };
+    lastCaptureAt = Date.now();
 
     let dataUrl = null;
     let blob = null;
@@ -382,7 +396,8 @@
         pipFlash();
         pipMiniToast('已复制到剪贴板');
       } else {
-        showToast(blob, '已复制到剪贴板', false);
+        snapButtonPulse();
+        showToast(blob, '已复制到剪贴板，可粘贴使用', 'save');
       }
       return { ok: true, copied: true };
     }
@@ -401,18 +416,18 @@
 
   function shotAction() {
     if (hasLocalPip() || pickMainVideo()) {
-      captureNow(false);
+      copyNow(false);
       return;
     }
     routeShot('shot');
   }
 
-  function copyAction() {
+  function saveAction() {
     if (hasLocalPip() || pickMainVideo()) {
-      copyNow(false);
+      captureNow(false);
       return;
     }
-    routeShot('copy');
+    routeShot('save');
   }
 
   function routeShot(action) {
@@ -423,7 +438,7 @@
         if (res && res.reason === 'no-pip') {
           showToast(null, '当前没有正在播放的画中画视频', false);
         } else {
-          showToast(null, '截图失败', false);
+          showToast(null, action === 'save' ? '保存失败' : '截图失败', false);
         }
       });
     } catch {
@@ -535,8 +550,8 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
     const bar = doc.createElement('div');
     bar.id = 'pip-bar';
     bar.innerHTML = [
-      '<button class="pip-btn primary" id="pip-doc-shot" type="button" title="截图保存到下载文件夹 (S)">截图</button>',
-      '<button class="pip-btn" id="pip-doc-copy" type="button" title="复制当前画面到剪贴板 (C)">复制</button>',
+      '<button class="pip-btn primary" id="pip-doc-shot" type="button" title="截图到剪贴板 (S)">截图</button>',
+      '<button class="pip-btn" id="pip-doc-save" type="button" title="保存为文件 (D)">保存</button>',
       '<button class="pip-btn" id="pip-doc-play" type="button" title="播放/暂停 (空格)">暂停</button>',
       '<div id="pip-progress"><div id="pip-progress-fill"></div></div>',
       '<button class="pip-btn" id="pip-doc-close" type="button" title="返回页面">×</button>',
@@ -561,14 +576,14 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
     };
 
     const shotBtn = doc.getElementById('pip-doc-shot');
-    const copyBtn = doc.getElementById('pip-doc-copy');
+    const saveBtn = doc.getElementById('pip-doc-save');
     const playBtn = doc.getElementById('pip-doc-play');
     const closeBtn = doc.getElementById('pip-doc-close');
     const progress = doc.getElementById('pip-progress');
     const fill = doc.getElementById('pip-progress-fill');
 
-    shotBtn.addEventListener('click', () => captureNow(false));
-    copyBtn.addEventListener('click', () => copyNow(false));
+    shotBtn.addEventListener('click', () => copyNow(false));
+    saveBtn.addEventListener('click', () => captureNow(false));
     playBtn.addEventListener('click', togglePlay);
     closeBtn.addEventListener('click', () => win.close());
     progress.addEventListener('click', (e) => {
@@ -579,12 +594,12 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
     });
 
     doc.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyS') {
-        e.preventDefault();
-        captureNow(false);
-      } else if (e.code === 'KeyC') {
+      if (e.code === 'KeyS' || e.code === 'KeyC') {
         e.preventDefault();
         copyNow(false);
+      } else if (e.code === 'KeyD') {
+        e.preventDefault();
+        captureNow(false);
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -716,7 +731,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
       img.title = '点击保存图片';
       img.addEventListener('click', () => anchorDownload(lastDataUrl));
     }
-    if (blob && withActions) {
+    if (blob && withActions === 'copy') {
       const actions = toast.querySelector('.pip-toast-actions');
       const copyBtn = document.createElement('button');
       copyBtn.className = 'pip-toast-btn';
@@ -724,6 +739,15 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
       copyBtn.textContent = '复制图片';
       copyBtn.addEventListener('click', copyLast);
       actions.appendChild(copyBtn);
+    }
+    if (blob && withActions === 'save') {
+      const actions = toast.querySelector('.pip-toast-actions');
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'pip-toast-btn';
+      saveBtn.type = 'button';
+      saveBtn.textContent = '保存文件';
+      saveBtn.addEventListener('click', saveLastFile);
+      actions.appendChild(saveBtn);
     }
     toast.querySelector('.pip-toast-close').addEventListener('click', hideToast);
     document.documentElement.appendChild(toast);
@@ -752,6 +776,13 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
     }
   }
 
+  async function saveLastFile() {
+    if (!lastDataUrl) return;
+    const saved = await sendForDownload(lastDataUrl);
+    if (!saved) anchorDownload(lastDataUrl);
+    setToastText('已保存到「下载」文件夹');
+  }
+
   function setToastText(t) {
     if (toast) toast.querySelector('.pip-toast-text').textContent = t;
   }
@@ -766,31 +797,36 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
       void (async () => {
         let ok = false;
         let copied = false;
-        if (msg.action === 'copy') {
+        if (msg.action === 'save') {
+          ok = await captureNow(true);
+        } else {
           const r = await copyNow(true);
           ok = !!r.ok;
           copied = !!r.copied;
-        } else {
-          ok = await captureNow(true);
         }
-        safeSend({ type: 'PIP_RESULT', ok, copied, action: msg.action === 'copy' ? 'copy' : 'shot' });
+        safeSend({
+          type: 'PIP_RESULT',
+          ok,
+          copied,
+          action: msg.action === 'save' ? 'save' : 'shot',
+        });
       })();
       return;
     }
 
     if (msg.type === 'PIP_RESULT') {
-      if (msg.action === 'copy') {
+      if (msg.action === 'save') {
+        showToast(null, msg.ok ? '画中画画面已保存为文件' : '保存失败', false);
+      } else {
         showToast(
           null,
           msg.ok
             ? msg.copied
-              ? '已复制画中画画面到剪贴板'
-              : '画中画画面复制失败，已在原标签页保存为文件'
-            : '复制失败',
+              ? '画中画画面已复制到剪贴板'
+              : '复制失败，已在原标签页保存为文件'
+            : '截图失败',
           false
         );
-      } else {
-        showToast(null, msg.ok ? '已截取画中画画面并保存' : '截图失败', false);
       }
     }
   });
@@ -807,7 +843,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
       if (e.altKey) return;
       e.preventDefault();
       e.stopPropagation();
-      captureNow(false);
+      copyNow(false);
     },
     true
   );

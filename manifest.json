@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "B站画中画截图",
-  "version": "1.3.0",
-  "description": "全网页可缩回悬浮框，画中画窗口内一键截图/复制到剪贴板/暂停/进度条，跨标签页也能截画中画画面。",
+  "version": "1.4.0",
+  "description": "全网页悬浮球，单击截图默认存入剪贴板，画中画窗口内截图/保存/暂停/进度条，跨标签页也能截画中画画面。",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
