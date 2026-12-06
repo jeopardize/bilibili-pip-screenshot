@@ -88,19 +88,22 @@ async function ensureOffscreenDocument() {
 async function writeClipboardViaOffscreen(dataUrl) {
   if (!dataUrl) return false;
   await ensureOffscreenDocument();
-  return new Promise((resolve) => {
-    try {
-      chrome.runtime.sendMessage(
-        { type: 'OFFSCREEN_CLIPBOARD_WRITE', dataUrl },
-        (res) => {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'OFFSCREEN_CLIPBOARD_WRITE', dataUrl }, (r) => {
           void chrome.runtime.lastError;
-          resolve(!!(res && res.ok));
-        }
-      );
-    } catch {
-      resolve(false);
-    }
-  });
+          resolve(r);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+    if (res && res.ok) return true;
+    if (res && res.error) console.warn('[pip-shot] offscreen clipboard error:', res.error);
+    await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+  }
+  return false;
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -156,10 +159,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const requester = sender.tab ? sender.tab.id : null;
       routeRequesters.set(target, requester);
       const action = msg.action === 'save' ? 'save' : 'shot';
-      chrome.tabs.sendMessage(target, { type: 'PIP_TRIGGER', action }, (res) => {
-        void chrome.runtime.lastError;
-        sendResponse({ ok: !!(res && res.ok) });
-      });
+      chrome.tabs.sendMessage(
+        target,
+        { type: 'PIP_TRIGGER', action, source: 'route' },
+        (res) => {
+          void chrome.runtime.lastError;
+          sendResponse({ ok: !!(res && res.ok) });
+        }
+      );
     })();
     return true;
   }
@@ -175,6 +182,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           type: 'PIP_RESULT',
           ok: !!msg.ok,
           copied: !!msg.copied,
+          dataUrl: msg.dataUrl,
           action: msg.action,
         },
         () => {

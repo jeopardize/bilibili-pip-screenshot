@@ -5,8 +5,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const blob = await (await fetch(msg.dataUrl)).blob();
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       sendResponse({ ok: true });
-    } catch {
-      sendResponse({ ok: false });
+    } catch (err) {
+      sendResponse({
+        ok: false,
+        error: String((err && (err.name || '') + ' ' + (err.message || err)) || err),
+      });
     }
   })();
   return true;

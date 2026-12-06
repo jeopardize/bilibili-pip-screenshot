@@ -819,21 +819,34 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
     if (msg.type === 'PIP_TRIGGER') {
       sendResponse({ ok: !!(pipVideo || docPip) });
       void (async () => {
-        let ok = false;
-        let copied = false;
         if (msg.action === 'save') {
-          ok = await captureNow(true);
-        } else {
-          const r = await copyNow(true);
-          ok = !!r.ok;
-          copied = !!r.copied;
+          const ok = await captureNow(true);
+          safeSend({ type: 'PIP_RESULT', ok, action: 'save' });
+          return;
         }
-        safeSend({
-          type: 'PIP_RESULT',
-          ok,
-          copied,
-          action: msg.action === 'save' ? 'save' : 'shot',
-        });
+        if (msg.source === 'route') {
+          // 只抓帧回传，由发起页（有焦点）写剪贴板，确保复制成功
+          const video = captureTarget();
+          if (!video || !video.videoWidth) {
+            safeSend({ type: 'PIP_RESULT', ok: false, action: 'shot' });
+            return;
+          }
+          try {
+            const out = await captureFrame(video);
+            lastBlob = out.blob;
+            lastDataUrl = out.dataUrl;
+            if (docPip && docPip.win && !docPip.win.closed) {
+              pipFlash();
+              pipMiniToast('已截图');
+            }
+            safeSend({ type: 'PIP_RESULT', ok: true, dataUrl: out.dataUrl, action: 'shot' });
+          } catch {
+            safeSend({ type: 'PIP_RESULT', ok: false, action: 'shot' });
+          }
+          return;
+        }
+        const r = await copyNow(true);
+        safeSend({ type: 'PIP_RESULT', ok: !!r.ok, copied: !!r.copied, action: 'shot' });
       })();
       return;
     }
@@ -841,17 +854,27 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
     if (msg.type === 'PIP_RESULT') {
       if (msg.action === 'save') {
         showToast(null, msg.ok ? '画中画画面已保存为文件' : '保存失败', false);
-      } else {
-        showToast(
-          null,
-          msg.ok
-            ? msg.copied
-              ? '画中画画面已复制到剪贴板'
-              : '复制失败，已在原标签页保存为文件'
-            : '截图失败',
-          false
-        );
+        return;
       }
+      if (msg.ok && msg.dataUrl) {
+        void (async () => {
+          try {
+            const blob = await (await fetch(msg.dataUrl)).blob();
+            lastBlob = blob;
+            lastDataUrl = msg.dataUrl;
+            const copied = await writeClipboardReliable(msg.dataUrl, blob);
+            if (copied) {
+              showToast(blob, '画中画画面已复制到剪贴板', 'save');
+            } else {
+              showToast(blob, '点击图片可保存', 'copy');
+            }
+          } catch {
+            showToast(null, '截图失败', false);
+          }
+        })();
+        return;
+      }
+      showToast(null, '截图失败', false);
     }
   });
 
