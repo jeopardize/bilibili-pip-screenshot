@@ -356,6 +356,36 @@
     return true;
   }
 
+  async function writeClipboardReliable(dataUrl, blob) {
+    // 1) 优先走扩展后台的 offscreen 文档写入，后台标签页也能稳定成功
+    try {
+      const res = await new Promise((resolve) => {
+        chrome.runtime.sendMessage({ type: 'CLIPBOARD_WRITE', dataUrl }, (r) => {
+          void chrome.runtime.lastError;
+          resolve(r);
+        });
+      });
+      if (res && res.ok) return true;
+    } catch {}
+    // 2) 本页直写（前台时可用）
+    try {
+      if (typeof document.hasFocus !== 'function' || document.hasFocus()) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        return true;
+      }
+    } catch {}
+    // 3) 自建画中画窗口直写
+    if (docPip && docPip.win && !docPip.win.closed) {
+      try {
+        await docPip.win.navigator.clipboard.write([
+          new docPip.win.ClipboardItem({ 'image/png': blob }),
+        ]);
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
   async function copyNow(silent) {
     const video = captureTarget();
     if (!video || !video.videoWidth) {
@@ -376,16 +406,9 @@
 
     let copied = false;
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      copied = true;
-    } catch {}
-    if (!copied && docPip && docPip.win && !docPip.win.closed) {
-      try {
-        await docPip.win.navigator.clipboard.write([
-          new docPip.win.ClipboardItem({ 'image/png': blob }),
-        ]);
-        copied = true;
-      } catch {}
+      copied = await writeClipboardReliable(dataUrl, blob);
+    } catch {
+      copied = false;
     }
 
     lastBlob = blob;
@@ -767,13 +790,9 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
   }
 
   async function copyLast() {
-    if (!lastBlob) return;
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': lastBlob })]);
-      setToastText('已复制到剪贴板');
-    } catch {
-      setToastText('复制失败，请点击图片保存');
-    }
+    if (!lastBlob && !lastDataUrl) return;
+    const ok = await writeClipboardReliable(lastDataUrl, lastBlob);
+    setToastText(ok ? '已复制到剪贴板' : '复制失败，请点击图片保存');
   }
 
   async function saveLastFile() {

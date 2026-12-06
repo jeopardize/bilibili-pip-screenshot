@@ -69,6 +69,40 @@ async function getPipTabId() {
   return null;
 }
 
+async function ensureOffscreenDocument() {
+  try {
+    const contexts = await chrome.runtime.getContexts({
+      contextTypes: ['OFFSCREEN_DOCUMENT'],
+    });
+    if (contexts && contexts.length > 0) return;
+  } catch {}
+  try {
+    await chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: ['CLIPBOARD'],
+      justification: '将视频截图写入剪贴板',
+    });
+  } catch {}
+}
+
+async function writeClipboardViaOffscreen(dataUrl) {
+  if (!dataUrl) return false;
+  await ensureOffscreenDocument();
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(
+        { type: 'OFFSCREEN_CLIPBOARD_WRITE', dataUrl },
+        (res) => {
+          void chrome.runtime.lastError;
+          resolve(!!(res && res.ok));
+        }
+      );
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return false;
 
@@ -101,6 +135,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: !failed });
       }
     );
+    return true;
+  }
+
+  if (msg.type === 'CLIPBOARD_WRITE') {
+    void (async () => {
+      const ok = await writeClipboardViaOffscreen(msg.dataUrl);
+      sendResponse({ ok });
+    })();
     return true;
   }
 
